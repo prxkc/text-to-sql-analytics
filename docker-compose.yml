@@ -1,0 +1,41 @@
+version: "3.9"
+
+services:
+  postgres:
+    image: postgres:16
+    container_name: text2sql-postgres
+    environment:
+      POSTGRES_USER: text2sql_user
+      POSTGRES_PASSWORD: text2sql_password
+      POSTGRES_DB: text2sql
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./data/schema/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./data/schema/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U text2sql_user -d text2sql"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    container_name: text2sql-app
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg2://text2sql_user:text2sql_password@postgres:5432/text2sql
+      QUERY_TIMEOUT_SECONDS: 5
+      RESULT_ROW_LIMIT: 1000
+      CACHE_TTL_SECONDS: 300
+      LOG_LEVEL: INFO
+      GEMINI_MODEL: gemini-1.5-flash
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    ports:
+      - "8000:8000"
+
+volumes:
+  postgres_data:
